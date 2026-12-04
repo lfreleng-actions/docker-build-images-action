@@ -1668,7 +1668,6 @@ class ValidationTest(SandboxTestCase):
                     run.annotations[0].startswith("::error::images must be")
                 )
 
-    @unittest.expectedFailure
     def test_images_nested_too_deeply_are_refused(self) -> None:
         from scripts.gha import ActionError
         from scripts.settings import parse_images
