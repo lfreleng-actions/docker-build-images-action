@@ -521,6 +521,25 @@ python3 -m unittest discover -s tests -t .
 offline. The differential tests also need `bash` and `jq`. The CI
 workflow adds real builds, a real registry, and multi-platform pushes.
 
+`fuzz/` holds [Atheris] harnesses for the code that reads untrusted
+text: `fuzz_images.py` for the `images` input and build flags,
+`fuzz_refs.py` for image references, repository prefixes and
+`build_command_images`, and `fuzz_gha.py` for what reaches the runner
+log and step summary. Each checks the contract the code's docstrings
+state, and starts from seeds kept in the harness itself. Atheris is not
+a dependency; install it with `pip install atheris` (tried on Python
+3.13), then run:
+
+```bash
+python fuzz/fuzz_images.py -max_total_time=300   # fuzz from the seeds
+python fuzz/fuzz_images.py crash-file            # replay one input
+```
+
+`tests/test_fuzz.py` replays every seed without Atheris, so the unit
+suite keeps each finding fixed.
+
+[Atheris]: https://github.com/google/atheris
+
 [docker-build-matrix-action]: https://github.com/lfreleng-actions/docker-build-matrix-action
 [docker-workflows]: https://github.com/lfreleng-actions/docker-workflows
 [docker-workflows#34]: https://github.com/lfreleng-actions/docker-workflows/issues/34
