@@ -1053,6 +1053,34 @@ class BuildFlagsTest(SandboxTestCase):
                 )
                 self.assertEqual(run.mutations, [])
 
+    @unittest.expectedFailure
+    def test_owned_shorthands_after_boolean_ones_are_refused(self) -> None:
+        # Checked on buildx 0.39: its flag parser reads -qtname:tag as
+        # -q -t name:tag, and -qh, -Dh and -h=true as --help.
+        self.sandbox.write(CHAIN)
+        for flag, reason in (
+            ("-qtother:tag", "-t (--tag) is set by"),
+            ("-Dqoout", "-o (--output) is set by mode"),
+            ("-qf x/Dockerfile", "-f (--file) is set by the images entry's dockerfile"),
+            ("-qh", "-h (--help) does not build an image"),
+            ("-hq", "-h (--help) does not build an image"),
+            ("-h=true", "-h (--help) does not build an image"),
+        ):
+            with self.subTest(flag=flag):
+                run = run_action(self.sandbox, images=images("base"), build_flags=flag)
+                self.assertEqual(run.status, 1)
+                self.assertIn(
+                    f"build_flags cannot pass {flag.split()[0]}: {reason}",
+                    run.annotations[0],
+                )
+                self.assertEqual(run.mutations, [])
+
+    def test_boolean_shorthands_pass(self) -> None:
+        from scripts.flags import shared_flags
+
+        flags = "-q -D -qD -Dq -q=false --quiet"
+        self.assertEqual(shared_flags(flags), flags.split())
+
     def test_per_image_flags_are_checked_before_building(self) -> None:
         self.sandbox.write(CHAIN)
         for flags, message in (
@@ -1640,6 +1668,22 @@ class ValidationTest(SandboxTestCase):
                     run.annotations[0].startswith("::error::images must be")
                 )
 
+    @unittest.expectedFailure
+    def test_images_nested_too_deeply_are_refused(self) -> None:
+        from scripts.gha import ActionError
+        from scripts.settings import parse_images
+
+        # Python 3.11 to 3.13 raise RecursionError from json.loads past
+        # a few thousand levels; the patch reaches that on any version.
+        with mock.patch("scripts.settings.json.loads", side_effect=RecursionError):
+            with self.assertRaisesRegex(ActionError, "^images must be"):
+                parse_images("[]")
+        depth = 50000
+        run = run_action(self.sandbox, images="[" * depth + "]" * depth)
+        # 3.14 parses it, and then finds the entry is not an object.
+        self.assertEqual((run.status, len(run.annotations)), (1, 1), run.stdout)
+        self.assertTrue(run.annotations[0].startswith(f"::error::{IMAGES_ERROR}"))
+
 
 class RobustnessTest(SandboxTestCase):
     """Unexpected failures still end with an annotation."""
@@ -1729,6 +1773,40 @@ class RobustnessTest(SandboxTestCase):
             out.getvalue(),
         )
         self.assertIn("Traceback", err.getvalue())
+
+    @unittest.expectedFailure
+    def test_a_lone_surrogate_still_reaches_the_annotation(self) -> None:
+        # JSON's \ud800 escape decodes to a lone surrogate, which no
+        # UTF-8 stream can carry, surrogateescape included.
+        self.sandbox.write(CHAIN)
+        run = run_action(
+            self.sandbox, images='[{"name": "\\ud800", "context": "base"}]'
+        )
+        self.assertEqual(run.status, 1)
+        self.assertEqual(len(run.annotations), 1, run.stdout)
+        self.assertTrue(
+            run.annotations[0].startswith(
+                f"::error::{IMAGES_ERROR}; entry \\ud800 has a 'name' that is not"
+            ),
+            run.annotations,
+        )
+
+    @unittest.expectedFailure
+    def test_log_lines_are_printable_and_encodable(self) -> None:
+        from scripts import gha
+
+        buffer = io.BytesIO()
+        stream = io.TextIOWrapper(buffer, encoding="utf-8", errors="strict")
+        with contextlib.redirect_stdout(stream):
+            gha.log("a\ud800b\x9bc")
+            gha.group("g\udcff")
+            gha.annotate("warning", "w\udfff")
+        stream.flush()
+        self.assertEqual(
+            buffer.getvalue(),
+            b"a\\ud800b\\x9bc\n::group::g\\udcff\n::warning::w\\udfff\n",
+        )
+        self.assertEqual(gha.markdown_cell("\x80\udfff|"), "\\x80\\udfff\\|")
 
 
 if __name__ == "__main__":
