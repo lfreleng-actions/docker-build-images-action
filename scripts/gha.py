@@ -11,6 +11,10 @@ from collections.abc import Mapping
 
 _TRUE = frozenset({"true", "1", "yes", "on"})
 _FALSE = frozenset({"false", "0", "no", "off"})
+# The runner reads '::' as a workflow command at the start of a line,
+# and the older '##[' anywhere in one.
+_COMMAND_MARKER = "::"
+_LEGACY_MARKER = "##["
 
 
 class ActionError(Exception):
@@ -23,14 +27,20 @@ def _escape_data(value: str) -> str:
     return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
+def _encodable(value: str) -> str:
+    # A lone surrogate, such as a JSON \ud800 escape decodes to, cannot
+    # be written to a UTF-8 stream; print would raise instead.
+    return value.encode("utf-8", "backslashreplace").decode("utf-8")
+
+
 def annotate(level: str, message: str) -> None:
     """Emit a workflow command annotation (error, warning or notice)."""
-    print(f"::{level}::{_escape_data(message)}", flush=True)
+    print(f"::{level}::{_escape_data(_encodable(message))}", flush=True)
 
 
 def group(title: str) -> None:
     """Open a collapsible log group."""
-    print(f"::group::{_escape_data(title)}", flush=True)
+    print(f"::group::{_escape_data(_encodable(title))}", flush=True)
 
 
 def endgroup() -> None:
@@ -44,9 +54,21 @@ def log(message: str) -> None:
     The runner executes '::command::' at the start of any line, so a
     caller- or repository-controlled value holding a line break could
     smuggle one in. Line breaks and other control characters are
-    therefore shown as visible escapes.
+    therefore shown as visible escapes, as are lone surrogates, which
+    a UTF-8 stream cannot carry. A command marker has its first
+    character escaped too: '::' when the message starts with it, after
+    any leading whitespace the runner skips, and the older '##['
+    wherever it appears, since the runner looks for that one anywhere
+    in a line.
     """
-    print("".join(_visible(char) for char in message), flush=True)
+    line = "".join(_visible(char) for char in message)
+    # The escape's one '#' follows '3', so it forms no new '##['.
+    line = line.replace(_LEGACY_MARKER, "\\x23#[")
+    body = line.lstrip()
+    if body.startswith(_COMMAND_MARKER):
+        start = len(line) - len(body)
+        line = f"{line[:start]}\\x{ord(body[0]):02x}{body[1:]}"
+    print(line, flush=True)
 
 
 def _visible(char: str) -> str:
@@ -54,7 +76,14 @@ def _visible(char: str) -> str:
         return "\\n"
     if char == "\r":
         return "\\r"
-    if char < " " or char in "\x7f\x85\u2028\u2029":
+    # C0 and C1 controls, DEL, the Unicode line and paragraph
+    # separators, and surrogates.
+    if (
+        char < " "
+        or "\x7f" <= char <= "\x9f"
+        or char in "\u2028\u2029"
+        or "\ud800" <= char <= "\udfff"
+    ):
         return f"\\x{ord(char):02x}" if ord(char) < 0x100 else f"\\u{ord(char):04x}"
     return char
 

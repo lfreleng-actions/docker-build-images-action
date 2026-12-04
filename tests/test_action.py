@@ -1772,7 +1772,6 @@ class RobustnessTest(SandboxTestCase):
         )
         self.assertIn("Traceback", err.getvalue())
 
-    @unittest.expectedFailure
     def test_a_lone_surrogate_still_reaches_the_annotation(self) -> None:
         # JSON's \ud800 escape decodes to a lone surrogate, which no
         # UTF-8 stream can carry, surrogateescape included.
@@ -1789,7 +1788,6 @@ class RobustnessTest(SandboxTestCase):
             run.annotations,
         )
 
-    @unittest.expectedFailure
     def test_log_lines_are_printable_and_encodable(self) -> None:
         from scripts import gha
 
@@ -1805,6 +1803,36 @@ class RobustnessTest(SandboxTestCase):
             b"a\\ud800b\\x9bc\n::group::g\\udcff\n::warning::w\\udfff\n",
         )
         self.assertEqual(gha.markdown_cell("\x80\udfff|"), "\\x80\\udfff\\|")
+
+    def test_log_lines_cannot_carry_a_workflow_command(self) -> None:
+        from scripts import gha
+
+        lines = []
+        for message in (
+            "::error::x",
+            " \u3000::stop-commands::t",
+            "##[error]x",
+            "a::b",
+            "prefix ##[error]x",
+            "##[##[e]x ###[w]",
+            "::a ##[b",
+        ):
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                gha.log(message)
+            lines.append(buffer.getvalue())
+        self.assertEqual(
+            lines,
+            [
+                "\\x3a:error::x\n",
+                " \u3000\\x3a:stop-commands::t\n",
+                "\\x23#[error]x\n",
+                "a::b\n",
+                "prefix \\x23#[error]x\n",
+                "\\x23#[\\x23#[e]x #\\x23#[w]\n",
+                "\\x3a:a \\x23#[b\n",
+            ],
+        )
 
 
 if __name__ == "__main__":
