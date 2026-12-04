@@ -1053,7 +1053,6 @@ class BuildFlagsTest(SandboxTestCase):
                 )
                 self.assertEqual(run.mutations, [])
 
-    @unittest.expectedFailure
     def test_owned_shorthands_after_boolean_ones_are_refused(self) -> None:
         # Checked on buildx 0.39: its flag parser reads -qtname:tag as
         # -q -t name:tag, and -qh, -Dh and -h=true as --help.

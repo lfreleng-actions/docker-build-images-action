@@ -38,6 +38,10 @@ _OWNED_LONG = {
 # buildx's short aliases for owned flags; they may carry the value
 # attached (-tname:tag).
 _OWNED_SHORT = {"-t": "--tag", "-o": "--output", "-f": "--file"}
+# buildx's boolean shorthands, -q (--quiet) and -D (--debug). Its flag
+# parser reads a cluster such as -qtname:tag as -q -t name:tag, so an
+# owned shorthand, or -h, can follow them.
+_BOOLEAN_SHORT = "qD"
 # Flags that run a frontend method instead of a build (--check is
 # --call=check), or print help, and succeed without any image.
 _NON_BUILDING = ("--call", "--check", "--help")
@@ -47,14 +51,21 @@ def _owner(flag: str) -> str | None:
     for long in _NON_BUILDING:
         if flag == long or flag.startswith(f"{long}="):
             return f"{long} does not build an image, and every build here must"
-    if flag == "-h":
-        return "-h (--help) does not build an image, and every build here must"
     for long, owner in _OWNED_LONG.items():
         if flag == long or flag.startswith(f"{long}="):
             return f"{long} is set by {owner}"
-    for short, long in _OWNED_SHORT.items():
-        if flag.startswith(short) and not flag.startswith("--"):
-            return f"{short} ({long}) is set by {_OWNED_LONG[long]}"
+    if flag.startswith("--") or not flag.startswith("-"):
+        return None
+    for char in flag[1:]:
+        if char == "h":
+            return "-h (--help) does not build an image, and every build here must"
+        owned = _OWNED_SHORT.get(f"-{char}")
+        if owned:
+            return f"-{char} ({owned}) is set by {_OWNED_LONG[owned]}"
+        # Anything else ends the cluster: '=' or a value follows, or
+        # buildx refuses the unknown shorthand itself.
+        if char not in _BOOLEAN_SHORT:
+            break
     return None
 
 
