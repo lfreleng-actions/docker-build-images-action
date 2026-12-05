@@ -113,7 +113,8 @@ def parse_images(raw: str) -> list[Image]:
         return []
     try:
         data = json.loads(raw)
-    except ValueError as err:
+    # Python 3.11 to 3.13 raise RecursionError on deeply nested input.
+    except (ValueError, RecursionError) as err:
         raise ActionError(IMAGES_ERROR) from err
     if isinstance(data, dict) and isinstance(data.get("include"), list):
         data = data["include"]
