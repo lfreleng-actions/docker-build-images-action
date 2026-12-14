@@ -76,7 +76,7 @@ class Run:
     @property
     def mutations(self) -> list[list[str]]:
         """State-changing docker calls, with scratch paths normalised."""
-        found = []
+        found: list[list[str]] = []
         for call in self.calls:
             head = call[1] if call[:1] == ["image"] else call[0]
             if head not in MUTATING or call[:2] in (
@@ -84,7 +84,7 @@ class Run:
                 ["buildx", "inspect"],
             ):
                 continue
-            normalised = []
+            normalised: list[str] = []
             for arg in call:
                 if arg.endswith(".json") and "meta" in arg:
                     arg = "<metadata-file>"

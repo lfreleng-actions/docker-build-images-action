@@ -194,7 +194,7 @@ def _lose(state_file: Path, image_events: int, message: str) -> int:
 
 def _resolve_from(dockerfile: str, build_args: dict[str, str]) -> list[str]:
     variables: dict[str, str] = {}
-    refs = []
+    refs: list[str] = []
     for line in dockerfile.splitlines():
         words = line.split()
         if not words:
@@ -219,7 +219,8 @@ def _buildx(state: State, args: list[str]) -> int:
         print("Usage:  docker buildx build [OPTIONS] PATH | URL | -")
         return 0
     # The builder each build would use, for tests of builder selection.
-    state.setdefault("builders", []).append(os.environ.get("BUILDX_BUILDER", ""))
+    builders: list[str] = state.setdefault("builders", [])
+    builders.append(os.environ.get("BUILDX_BUILDER", ""))
     tags: list[str] = []
     build_args: dict[str, str] = {}
     contexts: dict[str, str] = {}
