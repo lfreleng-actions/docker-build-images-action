@@ -184,7 +184,7 @@ def run(command: str, declared_raw: str, cwd: str, outcome: Outcome) -> None:
     declared = declared_images(declared_raw)
     _clear(declared, cwd)
     before = docker.local_tags(cwd)
-    existing = set() if declared else docker.image_ids(cwd)
+    existing: set[str] = set() if declared else docker.image_ids(cwd)
     watch = None if declared else events.Watch.start(cwd)
     try:
         _run_command(command, cwd, outcome)

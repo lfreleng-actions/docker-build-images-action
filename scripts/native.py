@@ -48,7 +48,7 @@ def build_args(image: Image, shared: tuple[str, ...] = ()) -> list[str]:
     if isinstance(target, str) and target:
         flags += ["--target", target]
     for arg in image.get("build_args") or []:
-        if isinstance(arg, str) and arg:
+        if arg:
             flags += ["--build-arg", arg]
     return flags + list(shared) + image_flags(image)
 

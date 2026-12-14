@@ -759,7 +759,7 @@ class PushTest(SandboxTestCase):
         )
 
     def test_plan_chooses_driver_and_qemu(self) -> None:
-        cases = [
+        cases: list[tuple[dict[str, str], str, str]] = [
             ({}, "docker", "false"),
             ({"mode": "push", "repositories": "ghcr.io/o", "tags": "1"}, "docker", "false"),
             ({"mode": "push", "platforms": "linux/amd64,linux/arm64", "repositories": "ghcr.io/o", "tags": "1"},
@@ -964,7 +964,7 @@ class PushByDigestTest(SandboxTestCase):
     def test_plan_pushes_from_a_docker_container_builder(self) -> None:
         # The docker driver refuses push-by-digest (buildx build/opt.go),
         # so a single platform needs docker-container too, and no QEMU.
-        cases = [
+        cases: list[tuple[dict[str, str], str, str]] = [
             ({"repositories": "ghcr.io/o"}, "docker-container", "false"),
             ({"repositories": "ghcr.io/o", "platforms": "linux/amd64,linux/arm64"},
              "docker-container", "true"),
@@ -1268,7 +1268,7 @@ class CacheTest(SandboxTestCase):
         )  # fmt: skip
         self.assertEqual(run.status, 0, run.stdout)
         self.assertEqual(run.state["cache_tokens"], ["runtime-token"] * 2)
-        self.assertNotIn("--cache-to", sum(self.builds(run), []))
+        self.assertFalse(any("--cache-to" in build for build in self.builds(run)))
         self.assertTrue(run.state["exposed"], "the probes reached buildx")
         self.assertNotIn("runtime-token", run.state["exposed"])
         self.assertNotIn("runtime-token", run.stdout)
@@ -1807,7 +1807,7 @@ class RobustnessTest(SandboxTestCase):
     def test_log_lines_cannot_carry_a_workflow_command(self) -> None:
         from scripts import gha
 
-        lines = []
+        lines: list[str] = []
         for message in (
             "::error::x",
             " \u3000::stop-commands::t",

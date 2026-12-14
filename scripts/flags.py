@@ -20,7 +20,8 @@ then be reported as built.
 from __future__ import annotations
 
 import shlex
-from typing import Any
+from collections.abc import Mapping
+from typing import TypeGuard, cast
 
 from scripts.gha import ActionError
 
@@ -86,13 +87,19 @@ def shared_flags(raw: str) -> list[str]:
     return _refuse_owned(flags, "build_flags")
 
 
-def image_flags(image: dict[str, Any]) -> list[str]:
+def _string_list(value: object) -> TypeGuard[list[str]]:
+    return isinstance(value, list) and all(
+        isinstance(flag, str) for flag in cast(list[object], value)
+    )
+
+
+def image_flags(image: Mapping[str, object]) -> list[str]:
     """An entry's own build_flags: a list, one argument per element."""
     value = image.get("build_flags")
     # null and false are absent, as jq's // reads the other fields.
     if value is None or value is False:
         return []
-    if not isinstance(value, list) or not all(isinstance(flag, str) for flag in value):
+    if not _string_list(value):
         raise ActionError(
             f"images entry '{image.get('name')}' has build_flags that is not a list of strings"
         )
