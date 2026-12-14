@@ -90,7 +90,8 @@ def _hex_escape(text: str, start: int, width: int) -> str | None:
 
 def unescape_data(data: str) -> str:
     """A workflow command's data, its %25, %0D and %0A decoded."""
-    out, index = [], 0
+    out: list[str] = []
+    index = 0
     while index < len(data):
         code = data[index : index + 3]
         if code in ("%25", "%0D", "%0A"):
@@ -162,7 +163,8 @@ def judge_log(message: str, output: str) -> None:
 
 def unescape_cell(cell: str) -> str:
     """markdown_cell's escapes, decoded left to right."""
-    out, index = [], 0
+    out: list[str] = []
+    index = 0
     while index < len(cell):
         char = cell[index]
         if char == "&":
@@ -207,7 +209,9 @@ def check(data: bytes) -> None:
     """Run one fuzz input; raises if the code breaks its contract."""
     selector, text = (data[0] % 4, text_of(data[1:])) if data else (0, "")
     if selector == 0:
-        escaped = gha._escape_data(text)
+        escaped = gha._escape_data(  # pyright: ignore[reportPrivateUsage] -- contract test
+            text
+        )
         require("\n" not in escaped and "\r" not in escaped, f"breaks: {escaped!r}")
         require(unescape_data(escaped) == text, f"_escape_data lost {text!r}")
     elif selector == 1:

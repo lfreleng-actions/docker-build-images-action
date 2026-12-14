@@ -21,9 +21,7 @@ python_version = "3.11"
 warn_unused_ignores = true
 
 [tool.basedpyright]
-# Standard mode keeps error-level type checking without the strict-only
-# warnings that fire throughout on parsed JSON, whose shape is dynamic.
-typeCheckingMode = "standard"
+typeCheckingMode = "strict"
 # The basedpyright pre-commit mirror bundles its own runtime and cannot
 # carry project dependencies; mypy performs the import-aware checking.
 reportMissingImports = false

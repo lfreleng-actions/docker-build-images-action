@@ -116,7 +116,7 @@ LOAD_SCENARIOS: dict[str, tuple[dict[str, str], str, str, str]] = {
     ),
 }
 
-LOAD_LANES = {
+LOAD_LANES: dict[str, tuple[str, dict[str, str], dict[str, str]]] = {
     # lane label -> (legacy lane, legacy extra env, action extra inputs)
     "verify permissive": (
         "verify",
@@ -237,7 +237,7 @@ class Differential(SandboxTestCase):
         closes_group: bool = False,
         adds_build_contexts: bool = False,
     ) -> None:
-        runs = []
+        runs: list[Run] = []
         for runner in ("legacy", "action"):
             self.tearDown()
             self.store = store

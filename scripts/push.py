@@ -40,14 +40,13 @@ import re
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
 
 from scripts import cache, docker, gha
 from scripts.gha import ActionError
 from scripts.native import build_args, dockerfile_of
 from scripts.outcome import Outcome
 from scripts.refs import PATH, familiar, repository_path
-from scripts.settings import Settings
+from scripts.settings import Image, Settings
 
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 MAX_REPOSITORY = 255
@@ -164,7 +163,7 @@ class _Plan:
 
 
 def _build_one(
-    settings: Settings, plan: _Plan, image: dict[str, Any], local_tag: str, cwd: str,
+    settings: Settings, plan: _Plan, image: Image, local_tag: str, cwd: str,
     outcome: Outcome,
 ) -> None:  # fmt: skip
     name = image["name"]

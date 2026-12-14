@@ -15,7 +15,7 @@ import os
 import shutil
 import tempfile
 from collections.abc import Iterable, Sequence
-from typing import Any
+from typing import cast
 
 LOWER_ALNUM = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
 ALNUM = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ") | LOWER_ALNUM
@@ -61,25 +61,31 @@ def text_of(data: bytes) -> str:
         return data.decode("utf-8", "surrogateescape")
 
 
-def same(left: Any, right: Any) -> bool:
+def same(left: object, right: object) -> bool:
     """Equal JSON values: same types, same order, iteratively.
 
     Iterative so that deeply nested input cannot raise RecursionError
     here, and type-strict so that True never equals 1.
     """
-    stack = [(left, right)]
+    stack: list[tuple[object, object]] = [(left, right)]
     while stack:
         a, b = stack.pop()
         if type(a) is not type(b):
             return False
-        if isinstance(a, list):
-            if len(a) != len(b):
+        if isinstance(a, list) and isinstance(b, list):
+            left_items = cast(list[object], a)
+            right_items = cast(list[object], b)
+            if len(left_items) != len(right_items):
                 return False
-            stack.extend(zip(a, b, strict=True))
-        elif isinstance(a, dict):
-            if list(a) != list(b):
+            stack.extend(zip(left_items, right_items, strict=True))
+        elif isinstance(a, dict) and isinstance(b, dict):
+            left_mapping = cast(dict[object, object], a)
+            right_mapping = cast(dict[object, object], b)
+            if list(left_mapping) != list(right_mapping):
                 return False
-            stack.extend((a[key], b[key]) for key in a)
+            stack.extend(
+                (left_mapping[key], right_mapping[key]) for key in left_mapping
+            )
         elif isinstance(a, float):
             if repr(a) != repr(b):
                 return False

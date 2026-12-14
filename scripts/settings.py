@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Literal, NotRequired, TypedDict, TypeGuard, cast
 
 from scripts import gha
 from scripts.flags import exports_cache, image_flags, shared_flags
@@ -63,7 +63,23 @@ IMAGES_ERROR = (
     "matrix output"
 )
 
-Image = dict[str, Any]
+
+class Image(TypedDict):
+    """A validated image entry, preserving its optional input fields."""
+
+    name: str
+    context: str
+    dockerfile: NotRequired[str | None | Literal[False]]
+    target: NotRequired[str | None | Literal[False]]
+    build_args: NotRequired[list[str] | None | Literal[False]]
+    depends_on: NotRequired[list[str] | None | Literal[False]]
+    build_flags: NotRequired[list[str] | None | Literal[False]]
+
+
+def _object(value: object) -> TypeGuard[dict[str, object]]:
+    if not isinstance(value, dict):
+        return False
+    return all(isinstance(key, str) for key in cast(dict[object, object], value))
 
 
 def _absent(value: object) -> bool:
@@ -72,8 +88,10 @@ def _absent(value: object) -> bool:
     return value is None or value is False
 
 
-def _string_list(value: object) -> bool:
-    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+def _string_list(value: object) -> TypeGuard[list[str]]:
+    return isinstance(value, list) and all(
+        isinstance(item, str) for item in cast(list[object], value)
+    )
 
 
 def _entry_problem(entry: object) -> str | None:
@@ -82,19 +100,22 @@ def _entry_problem(entry: object) -> str | None:
     Checked for every entry before anything builds: an unchecked value
     would otherwise fail part-way through, after earlier images pushed.
     """
-    if not isinstance(entry, dict):
+    if not _object(entry):
         return "is not an object"
-    for key in ("name", "context"):
-        if not isinstance(entry.get(key), str):
-            return f"needs a string '{key}'"
-    if not PATH.fullmatch(entry["name"]):
+    name = entry.get("name")
+    context = entry.get("context")
+    if not isinstance(name, str):
+        return "needs a string 'name'"
+    if not isinstance(context, str):
+        return "needs a string 'context'"
+    if not PATH.fullmatch(name):
         return (
             "has a 'name' that is not a valid Docker repository name (lowercase "
             "alphanumeric runs joined by '.', '_', '__' or '-', in '/'-separated parts)"
         )
     # The context is buildx's final, bare argument: '--help' there exits
     # 0 having built nothing, and '-' reads a Dockerfile from stdin.
-    if entry["context"].startswith("-"):
+    if context.startswith("-"):
         return "has a 'context' starting with '-', which buildx would read as a flag"
     for key in ("dockerfile", "target"):
         value = entry.get(key)
@@ -112,24 +133,28 @@ def parse_images(raw: str) -> list[Image]:
     if not raw.strip():
         return []
     try:
-        data = json.loads(raw)
+        data: object = json.loads(raw)
     # Python 3.11 to 3.13 raise RecursionError on deeply nested input.
     except (ValueError, RecursionError) as err:
         raise ActionError(IMAGES_ERROR) from err
-    if isinstance(data, dict) and isinstance(data.get("include"), list):
-        data = data["include"]
+    if _object(data):
+        include = data.get("include")
+        if isinstance(include, list):
+            data = cast(list[object], include)
     if not isinstance(data, list):
         raise ActionError(IMAGES_ERROR)
-    for index, entry in enumerate(data):
+    entries = cast(list[object], data)
+    for index, entry in enumerate(entries):
         problem = _entry_problem(entry)
         if problem:
-            name = entry.get("name") if isinstance(entry, dict) else None
+            name = _object(entry) and entry.get("name")
             label = name if isinstance(name, str) and name else f"#{index + 1}"
             raise ActionError(f"{IMAGES_ERROR}; entry {label} {problem}")
+    images = cast(list[Image], entries)
     # Refuse a malformed or owned per-image flag before anything builds.
-    for entry in data:
+    for entry in images:
         image_flags(entry)
-    return data
+    return images
 
 
 @dataclass(frozen=True)
